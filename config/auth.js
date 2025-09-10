@@ -86,6 +86,13 @@ async function callback(req, res) {
         .json({ error: "CompanyId missing in token response." });
     }
 
+    console.log("Access Token:", access_token);
+    console.log("Refresh Token:", refresh_token);
+    console.log("Company ID:", companyId);
+    console.log("User ID:", userId);
+    console.log("Scope:", scope);
+    console.log("Plan ID:", planId);
+
     const encryptionKey = process.env.JVN_ENCRYPTION_SECRET_KEY;
     const accessTokenEncryption = encryptPaymentKey(
       access_token,
