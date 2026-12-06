@@ -142,4 +142,4 @@ Access tokens issued by HighLevel expire after a short time and this app does no
 
 ### To support my work, kindly go to https://www.jedidiahsolomon.name.ng
 
-© <span>2027</span> Jedidiah Solomon
+© <span>2026</span> Jedidiah Solomon
