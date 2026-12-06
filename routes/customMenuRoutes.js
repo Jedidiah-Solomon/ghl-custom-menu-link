@@ -1,5 +1,6 @@
 import express from "express";
 import {
+  listCustomMenus,
   getCustomMenuById,
   createCustomMenu,
   updateCustomMenu,
@@ -8,6 +9,7 @@ import {
 
 const router = express.Router();
 
+router.get("/", listCustomMenus);
 router.get("/:customMenuId", getCustomMenuById);
 router.post("/", createCustomMenu);
 router.put("/:customMenuId", updateCustomMenu);

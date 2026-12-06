@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -156,7 +156,7 @@
           <select id="openMode" name="openMode" required>
             <option value="iframe">iframe</option>
             <option value="new_tab">new_tab</option>
-            <option value="same_tab">same_tab</option>
+            <option value="current_tab">current_tab</option>
           </select>
         </div>
 
@@ -292,7 +292,7 @@
             showToAllLocations:
               document.getElementById("showToAllLocations").value === "true",
             locations: Array.from(
-              document.getElementsByClassName("locationId")
+              document.getElementsByClassName("locationId"),
             ).map((input) => input.value),
           };
 
@@ -316,7 +316,7 @@
             } else {
               showResponse(
                 `Error: ${data.message || "Failed to create menu"}`,
-                "error"
+                "error",
               );
             }
           } catch (error) {

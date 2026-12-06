@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -135,10 +135,21 @@
         <div class="payload-info">
           <p>
             <strong>Required fields:</strong> <code>companyId</code>,
-            <code>title</code>, <code>url</code>, <code>openMode</code>,
-            <code>userRole</code>
+            <code>title</code>, <code>url</code>, <code>icon</code>
+          </p>
+          <p>
+            <strong>Optional fields (defaults):</strong>
+            <code>openMode</code> (<code>iframe</code>),
+            <code>userRole</code> (<code>all</code>),
+            <code>showOnCompany</code> (<code>false</code>),
+            <code>showOnLocation</code> (<code>true</code>),
+            <code>showToAllLocations</code> (<code>false</code>),
+            <code>locations</code> (<code>[]</code>),
+            <code>allowCamera</code> and <code>allowMicrophone</code>
+            (<code>false</code>)
           </p>
           <pre>
+POST /custom-menus
 {
   "companyId": "your-company-id",
   "title": "My Custom Link",
@@ -149,11 +160,19 @@
   },
   "openMode": "iframe",
   "userRole": "admin",
+  "showOnCompany": false,
+  "showOnLocation": true,
+  "showToAllLocations": false,
   "allowCamera": false,
   "allowMicrophone": false,
   "locations": ["location1", "location2"]
 }</pre
           >
+          <p>
+            At least one location ID is required when
+            <code>showOnLocation</code> is <code>true</code> and
+            <code>showToAllLocations</code> is <code>false</code>.
+          </p>
         </div>
 
         <h3>Font Awesome Icons</h3>
@@ -185,7 +204,6 @@
               For iframe mode, ensure the URL allows embedding (no
               X-Frame-Options restrictions)
             </li>
-            <li>Maximum length: 2048 characters</li>
           </ul>
         </div>
 
@@ -194,8 +212,12 @@
           <ul>
             <li><code>iframe</code> - Opens within GHL dashboard (default)</li>
             <li><code>new_tab</code> - Opens in a new browser tab</li>
-            <li><code>same_tab</code> - Opens in the current tab</li>
+            <li><code>current_tab</code> - Opens in the current tab</li>
           </ul>
+          <p>
+            <code>allowCamera</code> and <code>allowMicrophone</code> only apply
+            when the open mode is <code>iframe</code>.
+          </p>
         </div>
 
         <h3>User Role Options</h3>
@@ -206,8 +228,6 @@
             <li><code>user</code> - Visible to standard users</li>
           </ul>
         </div>
-
-        <!--  -->
 
         <h3>Location ID</h3>
         <div class="payload-info">
@@ -274,7 +294,36 @@
             </div>
           </ul>
         </div>
-        <!--  -->
+
+        <h3>Update Endpoint</h3>
+        <div class="payload-info">
+          <p>
+            Send a PUT request with <code>companyId</code> and any fields you
+            want to change. All other fields are optional.
+          </p>
+          <pre>
+PUT /custom-menus/{menuId}
+{
+  "companyId": "your-company-id",
+  "title": "New Title",
+  "showToAllLocations": true
+}</pre
+          >
+        </div>
+
+        <h3>Get Endpoints</h3>
+        <div class="payload-info">
+          <pre>
+GET /custom-menus/{menuId}?companyId=your-company-id
+
+GET /custom-menus?companyId=your-company-id&amp;skip=0&amp;limit=20</pre
+          >
+          <p>
+            The list endpoint also accepts <code>locationId</code>,
+            <code>query</code> and <code>showOnCompany</code>, and returns
+            <code>customMenus</code> and <code>totalLinks</code>.
+          </p>
+        </div>
 
         <h3>Delete Endpoint</h3>
         <div class="payload-info">

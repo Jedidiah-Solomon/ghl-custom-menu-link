@@ -2,9 +2,75 @@ import axios from "axios";
 import { getCompanyAccessToken } from "../utils/helper.js";
 
 const API_BASE_URL = "https://services.leadconnectorhq.com/custom-menus";
-const API_VERSION = "2021-07-28";
+const API_VERSION = "v3";
 
-// Create custom menu
+const OPEN_MODES = ["iframe", "new_tab", "current_tab"];
+const USER_ROLES = ["all", "admin", "user"];
+const FONT_FAMILIES = ["fab", "fas", "far"];
+const VISIBILITY_FLAGS = [
+  "showOnCompany",
+  "showOnLocation",
+  "showToAllLocations",
+];
+
+const isNonEmptyString = (value) =>
+  typeof value === "string" && value.trim() !== "";
+
+const validationError = (res, error) =>
+  res.status(400).json({ message: "Validation failed", error });
+
+const buildHeaders = (accessToken, withBody = false) => ({
+  Accept: "application/json",
+  Authorization: `Bearer ${accessToken}`,
+  Version: API_VERSION,
+  ...(withBody && { "Content-Type": "application/json" }),
+});
+
+const validateLocations = (locations) => {
+  if (!Array.isArray(locations)) return "Locations must be an array";
+  if (locations.some((loc) => !isNonEmptyString(loc))) {
+    return "All location IDs must be non-empty strings";
+  }
+  return null;
+};
+
+const validateIcon = (icon, { requireFontFamily }) => {
+  if (!icon || typeof icon !== "object" || !isNonEmptyString(icon.name)) {
+    return "Icon must have a 'name' property";
+  }
+  if (requireFontFamily && !icon.fontFamily) {
+    return "Icon must have both 'name' and 'fontFamily' properties";
+  }
+  if (icon.fontFamily && !FONT_FAMILIES.includes(icon.fontFamily)) {
+    return `Icon fontFamily must be one of: ${FONT_FAMILIES.join(", ")}`;
+  }
+  return null;
+};
+
+const handleApiError = (res, error, fallbackMessage) => {
+  const errorMessage = error.response?.data || error.message;
+  const statusCode = error.response?.status || 500;
+  console.error(`${fallbackMessage}:`, errorMessage);
+
+  if (error.message?.includes("No token data found")) {
+    return res.status(401).json({
+      message: "Authentication failed",
+      error: "Company access token not found. Please reconnect your account.",
+    });
+  }
+
+  if (error.response?.data?.errors) {
+    return res.status(statusCode).json({
+      message: "API validation failed",
+      errors: error.response.data.errors,
+    });
+  }
+
+  return res.status(statusCode).json({
+    message: fallbackMessage,
+    error: errorMessage,
+  });
+};
 
 export const createCustomMenu = async (req, res) => {
   const {
@@ -17,190 +83,192 @@ export const createCustomMenu = async (req, res) => {
     allowCamera,
     allowMicrophone,
     locations,
+    showOnCompany,
+    showOnLocation,
+    showToAllLocations,
   } = req.body;
 
-  // Validate companyId
-  if (!companyId || typeof companyId !== "string" || companyId.trim() === "") {
+  if (!isNonEmptyString(companyId)) {
     return res.status(400).json({
       message: "Company ID is required and must be a non-empty string",
     });
   }
 
-  // Validate title
-  if (!title || typeof title !== "string" || title.trim() === "") {
-    return res.status(400).json({
-      message: "Validation failed",
-      error: "Title is required and must be a non-empty string",
-    });
+  if (!isNonEmptyString(title)) {
+    return validationError(
+      res,
+      "Title is required and must be a non-empty string",
+    );
   }
 
-  // Validate URL
-  if (!url || typeof url !== "string" || url.trim() === "") {
-    return res.status(400).json({
-      message: "Validation failed",
-      error: "URL is required and must be a non-empty string",
-    });
+  if (!isNonEmptyString(url)) {
+    return validationError(
+      res,
+      "URL is required and must be a non-empty string",
+    );
   }
 
   try {
     new URL(url);
   } catch {
-    return res.status(400).json({
-      message: "Validation failed",
-      error: "URL must be a valid URL format",
-    });
+    return validationError(res, "URL must be a valid URL format");
   }
 
-  // Validate icon if provided
-  if (icon && (typeof icon !== "object" || !icon.name || !icon.fontFamily)) {
-    return res.status(400).json({
-      message: "Validation failed",
-      error: "Icon must have both 'name' and 'fontFamily' properties",
-    });
-  }
+  const iconError = validateIcon(icon, { requireFontFamily: true });
+  if (iconError) return validationError(res, iconError);
 
-  // Validate locations if provided
-  if (locations !== undefined) {
-    if (!Array.isArray(locations)) {
-      return res.status(400).json({
-        message: "Validation failed",
-        error: "Locations must be an array",
-      });
-    }
+  const finalOpenMode = openMode || "iframe";
+  const finalUserRole = userRole || "all";
 
-    if (locations.length === 0) {
-      return res.status(400).json({
-        message: "Validation failed",
-        error: "Locations array must contain at least one location ID",
-      });
-    }
-
-    const invalidLocations = locations.filter(
-      (loc) => typeof loc !== "string" || loc.trim() === ""
+  if (!OPEN_MODES.includes(finalOpenMode)) {
+    return validationError(
+      res,
+      `openMode must be one of: ${OPEN_MODES.join(", ")}`,
     );
+  }
 
-    if (invalidLocations.length > 0) {
-      return res.status(400).json({
-        message: "Validation failed",
-        error: "All location IDs must be non-empty strings",
-      });
+  if (!USER_ROLES.includes(finalUserRole)) {
+    return validationError(
+      res,
+      `userRole must be one of: ${USER_ROLES.join(", ")}`,
+    );
+  }
+
+  const flags = {
+    showOnCompany: showOnCompany ?? false,
+    showOnLocation: showOnLocation ?? true,
+    showToAllLocations: showToAllLocations ?? false,
+  };
+
+  for (const [key, value] of Object.entries(flags)) {
+    if (typeof value !== "boolean") {
+      return validationError(res, `${key} must be a boolean`);
     }
+  }
+
+  const finalLocations = locations ?? [];
+  const locationsError = validateLocations(finalLocations);
+  if (locationsError) return validationError(res, locationsError);
+
+  if (
+    flags.showOnLocation &&
+    !flags.showToAllLocations &&
+    finalLocations.length === 0
+  ) {
+    return validationError(
+      res,
+      "Provide at least one location ID, or set showToAllLocations to true",
+    );
   }
 
   try {
     const { accessToken } = await getCompanyAccessToken(companyId);
-    console.log("Access Token decrypted for custom menu:", accessToken);
 
     const requestBody = {
       title: title.trim(),
       url: url.trim(),
-      icon: icon || undefined,
-      showOnCompany: false,
-      showOnLocation: true,
-      showToAllLocations: false,
-      openMode: openMode || "iframe",
-      userRole: userRole || "all",
-      allowCamera: !!allowCamera,
-      allowMicrophone: !!allowMicrophone,
-      ...(locations?.length && {
-        locations: locations.map((loc) => loc.trim()),
+      icon: { name: icon.name.trim(), fontFamily: icon.fontFamily },
+      ...flags,
+      openMode: finalOpenMode,
+      userRole: finalUserRole,
+      locations: finalLocations.map((loc) => loc.trim()),
+      ...(finalOpenMode === "iframe" && {
+        allowCamera: !!allowCamera,
+        allowMicrophone: !!allowMicrophone,
       }),
     };
 
     const response = await axios.post(`${API_BASE_URL}/`, requestBody, {
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${accessToken}`,
-        Version: API_VERSION,
-        "Content-Type": "application/json",
-      },
+      headers: buildHeaders(accessToken, true),
     });
 
-    return res.status(201).json({
-      success: true,
-      customMenu: response.data,
-    });
+    return res.status(201).json(response.data);
   } catch (error) {
-    const errorMessage = error.response?.data || error.message;
-    const statusCode = error.response?.status || 500;
-    console.error("Error creating custom menu:", errorMessage);
-
-    if (error.response?.data?.errors) {
-      return res.status(statusCode).json({
-        message: "API validation failed",
-        errors: error.response.data.errors,
-      });
-    }
-
-    if (error.message.includes("No token data found")) {
-      return res.status(401).json({
-        message: "Authentication failed",
-        error: "Company access token not found. Please reconnect your account.",
-      });
-    }
-
-    return res.status(statusCode).json({
-      message: "Failed to create custom menu",
-      error: errorMessage,
-    });
+    return handleApiError(res, error, "Failed to create custom menu");
   }
 };
 
-// Get custom menu by ID
-export const getCustomMenuById = async (req, res) => {
-  const { customMenuId } = req.params;
-  const BEARER_TOKEN = req.headers.authorization?.split(" ")[1];
+export const listCustomMenus = async (req, res) => {
+  const { companyId, locationId, skip, limit, query, showOnCompany } =
+    req.query;
 
-  if (!BEARER_TOKEN) {
-    return res.status(400).json({ message: "Bearer token is required" });
-  }
-
-  try {
-    const response = await axios.get(`${API_BASE_URL}/${customMenuId}`, {
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${BEARER_TOKEN}`,
-        Version: API_VERSION,
-      },
-    });
-
-    res.status(200).json(response.data);
-  } catch (error) {
-    const errorMessage = error.response?.data || error.message;
-    const statusCode = error.response?.status || 500;
-    console.error("Error fetching custom menu:", errorMessage);
-    res.status(statusCode).json({
-      message: "Failed to fetch custom menu",
-      error: errorMessage,
+  if (!isNonEmptyString(companyId)) {
+    return res.status(400).json({
+      message: "Company ID is required and must be a non-empty string",
     });
   }
-};
 
-// Helper function to get custom menus
-const getCustomMenus = async (companyId, customMenuId = null) => {
+  const params = {};
+  if (isNonEmptyString(locationId)) params.locationId = locationId.trim();
+  if (isNonEmptyString(query)) params.query = query.trim();
+
+  if (skip !== undefined) {
+    const value = Number(skip);
+    if (!Number.isInteger(value) || value < 0) {
+      return validationError(res, "skip must be an integer >= 0");
+    }
+    params.skip = value;
+  }
+
+  if (limit !== undefined) {
+    const value = Number(limit);
+    if (!Number.isInteger(value) || value < 1) {
+      return validationError(res, "limit must be an integer >= 1");
+    }
+    params.limit = value;
+  }
+
+  if (showOnCompany !== undefined) {
+    if (!["true", "false"].includes(String(showOnCompany))) {
+      return validationError(res, "showOnCompany must be true or false");
+    }
+    params.showOnCompany = String(showOnCompany) === "true";
+  }
+
   try {
     const { accessToken } = await getCompanyAccessToken(companyId);
 
-    if (!accessToken) {
-      throw new Error("Company access token not found");
-    }
-
-    const apiUrl = customMenuId
-      ? `${API_BASE_URL}/${customMenuId}`
-      : `${API_BASE_URL}/`;
-
-    const response = await axios.get(apiUrl, {
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${accessToken}`,
-        Version: API_VERSION,
-      },
+    const response = await axios.get(`${API_BASE_URL}/`, {
+      headers: buildHeaders(accessToken),
+      params,
     });
 
-    return response.data;
+    return res.status(200).json(response.data);
   } catch (error) {
-    console.error("Error in getCustomMenus helper:", error);
-    throw error;
+    return handleApiError(res, error, "Failed to fetch custom menus");
+  }
+};
+
+export const getCustomMenuById = async (req, res) => {
+  const { customMenuId } = req.params;
+  const { companyId } = req.query;
+
+  if (!isNonEmptyString(customMenuId)) {
+    return res.status(400).json({
+      message: "Custom Menu ID is required and must be a non-empty string",
+    });
+  }
+
+  try {
+    let token = req.headers.authorization?.split(" ")[1];
+
+    if (isNonEmptyString(companyId)) {
+      ({ accessToken: token } = await getCompanyAccessToken(companyId));
+    }
+
+    if (!token) {
+      return res.status(400).json({
+        message: "Provide a companyId query parameter or a Bearer token",
+      });
+    }
+
+    const response = await axios.get(`${API_BASE_URL}/${customMenuId}`, {
+      headers: buildHeaders(token),
+    });
+
+    return res.status(200).json(response.data);
+  } catch (error) {
+    return handleApiError(res, error, "Failed to fetch custom menu");
   }
 };
 
@@ -208,203 +276,144 @@ export const updateCustomMenu = async (req, res) => {
   const { customMenuId } = req.params;
   const { companyId, ...updateData } = req.body;
 
-  if (!companyId || typeof companyId !== "string" || companyId.trim() === "") {
+  if (!isNonEmptyString(companyId)) {
     return res.status(400).json({
       message: "Company ID is required and must be a non-empty string",
     });
   }
 
-  if (
-    !customMenuId ||
-    typeof customMenuId !== "string" ||
-    customMenuId.trim() === ""
-  ) {
+  if (!isNonEmptyString(customMenuId)) {
     return res.status(400).json({
       message: "Custom Menu ID is required and must be a non-empty string",
     });
   }
 
-  try {
-    const existingMenus = await getCustomMenus(companyId);
-
-    const menuToUpdate = existingMenus.customMenus
-      ? existingMenus.customMenus.find((menu) => menu.id === customMenuId)
-      : existingMenus.id === customMenuId
-      ? existingMenus
-      : null;
-
-    if (!menuToUpdate) {
-      return res.status(404).json({
-        message: "Custom menu not found",
-        error: `No menu found with ID ${customMenuId}`,
-      });
+  if (updateData.url !== undefined && updateData.url !== "") {
+    try {
+      new URL(updateData.url);
+    } catch {
+      return validationError(res, "URL must be a valid URL format");
     }
+  }
 
+  if (updateData.icon) {
+    const iconError = validateIcon(updateData.icon, {
+      requireFontFamily: false,
+    });
+    if (iconError) return validationError(res, iconError);
+  }
+
+  if (updateData.openMode && !OPEN_MODES.includes(updateData.openMode)) {
+    return validationError(
+      res,
+      `openMode must be one of: ${OPEN_MODES.join(", ")}`,
+    );
+  }
+
+  if (updateData.userRole && !USER_ROLES.includes(updateData.userRole)) {
+    return validationError(
+      res,
+      `userRole must be one of: ${USER_ROLES.join(", ")}`,
+    );
+  }
+
+  if (updateData.locations !== undefined) {
+    const locationsError = validateLocations(updateData.locations);
+    if (locationsError) return validationError(res, locationsError);
+  }
+
+  for (const key of VISIBILITY_FLAGS) {
+    if (updateData[key] !== undefined && typeof updateData[key] !== "boolean") {
+      return validationError(res, `${key} must be a boolean`);
+    }
+  }
+
+  try {
     const { accessToken } = await getCompanyAccessToken(companyId);
 
-    if (!accessToken) {
-      return res.status(401).json({
-        message: "Authentication failed",
-        error: "Company access token not found. Please reconnect your account.",
-      });
-    }
+    const allowMediaFlags =
+      updateData.openMode === undefined || updateData.openMode === "iframe";
 
     const payload = {
-      ...(updateData.title && { title: updateData.title.trim() }),
-      ...(updateData.url && { url: updateData.url.trim() }),
+      ...(isNonEmptyString(updateData.title) && {
+        title: updateData.title.trim(),
+      }),
+      ...(isNonEmptyString(updateData.url) && { url: updateData.url.trim() }),
       ...(updateData.icon && {
         icon: {
           name: updateData.icon.name,
-          fontFamily: updateData.icon.fontFamily,
+          ...(updateData.icon.fontFamily && {
+            fontFamily: updateData.icon.fontFamily,
+          }),
         },
+      }),
+      ...(typeof updateData.showOnCompany === "boolean" && {
+        showOnCompany: updateData.showOnCompany,
+      }),
+      ...(typeof updateData.showOnLocation === "boolean" && {
+        showOnLocation: updateData.showOnLocation,
+      }),
+      ...(typeof updateData.showToAllLocations === "boolean" && {
+        showToAllLocations: updateData.showToAllLocations,
       }),
       ...(updateData.openMode && { openMode: updateData.openMode }),
       ...(updateData.userRole && { userRole: updateData.userRole }),
-      ...(typeof updateData.allowCamera === "boolean" && {
-        allowCamera: updateData.allowCamera,
-      }),
-      ...(typeof updateData.allowMicrophone === "boolean" && {
-        allowMicrophone: updateData.allowMicrophone,
-      }),
+      ...(allowMediaFlags &&
+        typeof updateData.allowCamera === "boolean" && {
+          allowCamera: updateData.allowCamera,
+        }),
+      ...(allowMediaFlags &&
+        typeof updateData.allowMicrophone === "boolean" && {
+          allowMicrophone: updateData.allowMicrophone,
+        }),
       ...(updateData.locations && {
         locations: updateData.locations.map((loc) => loc.trim()),
       }),
     };
 
+    if (Object.keys(payload).length === 0) {
+      return validationError(res, "No updatable fields were provided");
+    }
+
     const response = await axios.put(
       `${API_BASE_URL}/${customMenuId}`,
       payload,
       {
-        headers: {
-          Accept: "application/json",
-          Authorization: `Bearer ${accessToken}`,
-          Version: API_VERSION,
-          "Content-Type": "application/json",
-        },
-      }
+        headers: buildHeaders(accessToken, true),
+      },
     );
 
-    return res.status(200).json({
-      success: true,
-      customMenu: response.data,
-    });
+    return res.status(200).json(response.data);
   } catch (error) {
-    const errorMessage = error.response?.data || error.message;
-    const statusCode = error.response?.status || 500;
-    console.error("Error updating custom menu:", errorMessage);
-
-    if (error.response?.data?.errors) {
-      return res.status(statusCode).json({
-        message: "API validation failed",
-        errors: error.response.data.errors,
-      });
-    }
-
-    return res.status(statusCode).json({
-      message: "Failed to update custom menu",
-      error: errorMessage,
-    });
+    return handleApiError(res, error, "Failed to update custom menu");
   }
 };
 
-// Get Custom Menu
-export const getCustomMenu = async (req, res) => {
-  const { companyId } = req.query;
-  const { customMenuId } = req.params;
-
-  if (!companyId || typeof companyId !== "string" || companyId.trim() === "") {
-    return res.status(400).json({
-      message: "Company ID is required and must be a non-empty string",
-    });
-  }
-
-  try {
-    const menuData = await getCustomMenus(companyId, customMenuId);
-    return res.status(200).json(menuData);
-  } catch (error) {
-    const errorMessage = error.response?.data || error.message;
-    const statusCode = error.response?.status || 500;
-    console.error("Error fetching custom menu:", errorMessage);
-
-    return res.status(statusCode).json({
-      message: "Failed to fetch custom menu",
-      error: errorMessage,
-    });
-  }
-};
-
-// Delete custom menu
 export const deleteCustomMenu = async (req, res) => {
   const { customMenuId } = req.params;
   const { companyId } = req.body;
 
-  if (!companyId || typeof companyId !== "string" || companyId.trim() === "") {
+  if (!isNonEmptyString(companyId)) {
     return res.status(400).json({
       message: "Company ID is required and must be a non-empty string",
     });
   }
 
-  if (
-    !customMenuId ||
-    typeof customMenuId !== "string" ||
-    customMenuId.trim() === ""
-  ) {
+  if (!isNonEmptyString(customMenuId)) {
     return res.status(400).json({
       message: "Custom Menu ID is required and must be a non-empty string",
     });
   }
 
   try {
-    const existingMenus = await getCustomMenus(companyId);
-    const menuExists = existingMenus.customMenus
-      ? existingMenus.customMenus.some((menu) => menu.id === customMenuId)
-      : existingMenus.id === customMenuId;
-
-    if (!menuExists) {
-      return res.status(404).json({
-        message: "Custom menu not found",
-        error: `No menu found with ID ${customMenuId}`,
-      });
-    }
-
     const { accessToken } = await getCompanyAccessToken(companyId);
 
-    if (!accessToken) {
-      return res.status(401).json({
-        message: "Authentication failed",
-        error: "Company access token not found. Please reconnect your account.",
-      });
-    }
-
     const response = await axios.delete(`${API_BASE_URL}/${customMenuId}`, {
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${accessToken}`,
-        Version: API_VERSION,
-      },
+      headers: buildHeaders(accessToken),
     });
 
-    return res.status(200).json({
-      success: true,
-      message: "Custom menu successfully deleted",
-      deletedMenuId: customMenuId,
-      deletedAt: new Date().toISOString(),
-    });
+    return res.status(200).json(response.data);
   } catch (error) {
-    const errorMessage = error.response?.data || error.message;
-    const statusCode = error.response?.status || 500;
-    console.error("Error deleting custom menu:", errorMessage);
-
-    if (error.response?.data?.errors) {
-      return res.status(statusCode).json({
-        message: "API validation failed",
-        errors: error.response.data.errors,
-      });
-    }
-
-    return res.status(statusCode).json({
-      message: "Failed to delete custom menu",
-      error: errorMessage,
-    });
+    return handleApiError(res, error, "Failed to delete custom menu");
   }
 };

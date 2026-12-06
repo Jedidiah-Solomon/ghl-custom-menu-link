@@ -6,10 +6,6 @@ import { adminFirestore } from "./firebase-admin.js";
 
 dotenv.config();
 
-/**
- * Step 1: Initiate GHL OAuth Flow
- * Redirects to HighLevel's chooselocation screen
- */
 async function initiate(req, res) {
   const options = {
     requestType: "code",
@@ -37,30 +33,20 @@ async function initiate(req, res) {
     ],
   };
 
-  const client_id = process.env.JVN_CLIENT_ID;
-  const redirect_url = process.env.GHL_REDIRECT_URL;
-
   console.log("App initiation kicked-off");
-  console.log("Client Id: ", client_id);
-  console.log("Redirect url: ", redirect_url);
+  console.log("Client Id: ", options.clientId);
+  console.log("Redirect url: ", options.redirectUri);
 
   return res.redirect(
     `${process.env.GHL_BASE_URL}/oauth/chooselocation?response_type=${
       options.requestType
     }&redirect_uri=${options.redirectUri}&client_id=${
       options.clientId
-    }&scope=${options.scopes.join(" ")}&loginWindowOpenMode=self`
+    }&scope=${options.scopes.join(" ")}&loginWindowOpenMode=self`,
   );
 }
 
-/**
- * Step 2: Handle OAuth Callback
- * Exchanges authorization code for access token
- */
 async function callback(req, res) {
-  console.log("Redirect URI:", process.env.GHL_REDIRECT_URL);
-  console.log("Authorization code received:", req.query.code);
-
   const tokenData = qs.stringify({
     client_id: process.env.JVN_CLIENT_ID,
     client_secret: process.env.JVN_CLIENT_SECRET,
@@ -100,8 +86,6 @@ async function callback(req, res) {
         .json({ error: "CompanyId missing in token response." });
     }
 
-    console.log("Access Token:", access_token);
-    console.log("Refresh Token:", refresh_token);
     console.log("Company ID:", companyId);
     console.log("User ID:", userId);
     console.log("Scope:", scope);
@@ -110,14 +94,13 @@ async function callback(req, res) {
     const encryptionKey = process.env.JVN_ENCRYPTION_SECRET_KEY;
     const accessTokenEncryption = encryptPaymentKey(
       access_token,
-      encryptionKey
+      encryptionKey,
     );
     const refreshTokenEncryption = encryptPaymentKey(
       refresh_token,
-      encryptionKey
+      encryptionKey,
     );
 
-    // Save company-level access token
     await adminFirestore
       .collection("companyAccessTokens")
       .doc(companyId)
@@ -143,7 +126,7 @@ async function callback(req, res) {
   } catch (error) {
     console.error(
       "Error during OAuth process:",
-      error.response?.data || error.message
+      error.response?.data || error.message,
     );
     return res.status(500).json({
       error: "Failed to complete OAuth process.",

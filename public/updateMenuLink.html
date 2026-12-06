@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -148,7 +148,7 @@
             </div>
             <div style="flex: 1">
               <label for="iconFontFamily">Font Family</label>
-              <select id="iconFontFamily" name="iconFontFamily" required>
+              <select id="iconFontFamily" name="iconFontFamily">
                 <option value="fas">fas (Solid)</option>
                 <option value="fab">fab (Brands)</option>
                 <option value="far">far (Regular)</option>
@@ -162,7 +162,7 @@
           <select id="openMode" name="openMode" required>
             <option value="iframe">iframe</option>
             <option value="new_tab">new_tab</option>
-            <option value="same_tab">same_tab</option>
+            <option value="current_tab">current_tab</option>
           </select>
         </div>
 
@@ -189,6 +189,33 @@
             />
             <label for="allowMicrophone">Allow Microphone</label>
           </div>
+        </div>
+
+        <div class="form-group">
+          <label for="showOnCompany">Show On Agency Level</label>
+          <select id="showOnCompany" name="showOnCompany">
+            <option value="">No change</option>
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="showOnLocation">Show On Sub-Accounts</label>
+          <select id="showOnLocation" name="showOnLocation">
+            <option value="">No change</option>
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="showToAllLocations">Show To All Sub-Accounts</label>
+          <select id="showToAllLocations" name="showToAllLocations">
+            <option value="">No change</option>
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
         </div>
 
         <div class="form-group">
@@ -261,22 +288,43 @@
           const companyId = document.getElementById("companyId").value;
           const menuId = document.getElementById("menuId").value;
 
+          const iconName = document.getElementById("iconName").value.trim();
+
+          const locations = Array.from(
+            document.getElementsByClassName("locationId"),
+          )
+            .map((input) => input.value.trim())
+            .filter((loc) => loc !== "");
+
           const formData = {
             companyId,
             title: document.getElementById("title").value,
             url: document.getElementById("url").value,
-            icon: {
-              name: document.getElementById("iconName").value,
-              fontFamily: document.getElementById("iconFontFamily").value,
-            },
             openMode: document.getElementById("openMode").value,
             userRole: document.getElementById("userRole").value,
             allowCamera: document.getElementById("allowCamera").checked,
             allowMicrophone: document.getElementById("allowMicrophone").checked,
-            locations: Array.from(document.getElementsByClassName("locationId"))
-              .map((input) => input.value)
-              .filter((loc) => loc.trim() !== ""),
           };
+
+          if (iconName) {
+            formData.icon = {
+              name: iconName,
+              fontFamily: document.getElementById("iconFontFamily").value,
+            };
+          }
+
+          if (locations.length > 0) {
+            formData.locations = locations;
+          }
+
+          ["showOnCompany", "showOnLocation", "showToAllLocations"].forEach(
+            (field) => {
+              const value = document.getElementById(field).value;
+              if (value !== "") {
+                formData[field] = value === "true";
+              }
+            },
+          );
 
           try {
             const response = await fetch(`/custom-menus/${menuId}`, {
