@@ -2,7 +2,7 @@
 
 ## 🔍 What is this?
 
-This is a simple web tool that helps you add, update, and manage custom menu links inside your GoHighLevel (GHL) dashboard — without writing any code.
+This is a simple web tool that helps you add, update, and manage custom menu links inside your GoHighLevel (GHL) dashboard without writing any code.
 
 Whether you're an agency owner or just managing a few sub-accounts, this app lets you create quick-access links for your users right from inside GHL.
 
