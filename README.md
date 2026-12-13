@@ -32,6 +32,8 @@ SaaS Admins
 
 Marketing Teams using GHL
 
+Freelancers
+
 Anyone who wants to make their GHL dashboard more useful
 
 ## 🚀 How Does It Work?
