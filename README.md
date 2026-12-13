@@ -6,7 +6,7 @@ This is a simple web tool that helps you add, update, and manage custom menu lin
 
 Whether you're an agency owner or just managing a few sub-accounts, this app lets you create quick-access links for your users right from inside GHL.
 
-*See a sample here and use this FREE of Charge to add links to your clients (Especially for non-developers)*: [https://app7.jedidiahsolomon.name.ng](https://app7.jedidiahsolomon.name.ng)
+**See a sample here and use this FREE of Charge to add links to your clients (Especially for non-developers)**: [https://app7.jedidiahsolomon.name.ng](https://app7.jedidiahsolomon.name.ng)
 
 ## ✨ What Can You Do With It?
 
